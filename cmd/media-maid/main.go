@@ -105,7 +105,10 @@ func run(log *slog.Logger) error {
 	// A folder can exist, resolve and read fine yet refuse every write
 	// (a bind-mount source Docker created as root): probe now, loudly,
 	// instead of failing the first organize with "permission denied".
-	logWriteProbes(log, roots)
+	// DRY_RUN makes every mutating path a no-op, probes included.
+	if !cfg.DryRun {
+		logWriteProbes(log, roots)
+	}
 	store, err := state.Open(stateDir)
 	if err != nil {
 		return err

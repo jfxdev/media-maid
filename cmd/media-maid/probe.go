@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -15,7 +16,7 @@ import (
 // real organize, as a bare "permission denied". The probe goes through
 // os.Root, like every library write, and its names are unique per run, so
 // it never touches an existing entry.
-func probeWritable(dir string) error {
+func probeWritable(dir string) (err error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -25,7 +26,13 @@ func probeWritable(dir string) error {
 	if err := root.Mkdir(sub, 0o755); err != nil {
 		return fmt.Errorf("create folder: %w", err)
 	}
-	defer root.Remove(sub)
+	// A probe folder that cannot be removed is itself a write problem:
+	// report it instead of silently leaving it behind.
+	defer func() {
+		if rerr := root.Remove(sub); rerr != nil {
+			err = errors.Join(err, fmt.Errorf("remove probe folder: %w", rerr))
+		}
+	}()
 	file := path.Join(sub, "probe")
 	f, err := root.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

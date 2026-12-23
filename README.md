@@ -198,10 +198,12 @@ cannot add fields such as `overwrite`, but it would still break the request.
 
 ### Adding Media Maid to an existing torrent client
 
-The examples stand Media Maid and the client up together, already sharing one
-mount and one downloads path. Adding Media Maid as a sidecar to a client that
-is already running and seeding is the harder case, because the two
-requirements above interact:
+The examples stand Media Maid and the media server up together; they do not
+include a torrent client, so they do not establish a shared downloads path
+with one. You configure the client's mount and its completion hook
+([`examples/qbittorrent-hook.sh`](examples/qbittorrent-hook.sh)) separately.
+Adding Media Maid as a sidecar to a client that is already running and
+seeding is the harder case, because the two requirements above interact:
 
 1. **One mount** for downloads + library inside Media Maid (see
    [Quick start](#quick-start)): `DOWNLOADS_DIR` must be a subpath of the same
@@ -216,11 +218,14 @@ different string (`/data/downloads`), and then requirement 2 can only be met
 by changing **the torrent client's** download path and mount to match — not
 the other way around. That is a real migration on a live client, not a
 compose tweak: the client's stored per-torrent save paths still point at the
-old location, so after remounting you must re-point every active torrent
-(qBittorrent: select all, *Set location* to the new path, then force a
-recheck), or the client reports the files as missing even though nothing
-moved on disk. Decide whether that is acceptable before starting; the
-alternatives are `COPY_FALLBACK=true` (keep separate mounts, pay the disk
+old location, so after remounting you must re-point every active torrent, or
+the client reports the files as missing even though nothing moved on disk.
+In qBittorrent, do not select all and *Set location* once: torrents saved
+under different subfolders (categories, per-tracker folders) would all land
+in the same new folder. Group the torrents by their old save path first,
+then for each group *Set location* to the new path plus that group's old
+subfolder, and force a recheck per group. Decide whether that is
+acceptable before starting; the alternatives are `COPY_FALLBACK=true` (keep separate mounts, pay the disk
 space) or `ORGANIZE_TRIGGER=watch` (no hook, so no identical-path
 requirement — but mind the libtorrent 2.x caveat above).
 

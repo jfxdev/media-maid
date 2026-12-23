@@ -198,7 +198,10 @@ func legacyReason(it PendingItem) string {
 		return jobs.ReasonAmbiguous
 	case it.Status == jobs.StatusError && it.Error == errArchiveMsg:
 		return jobs.ReasonArchive
-	case it.Status == jobs.StatusError && strings.Contains(it.Error, "invalid cross-device link"):
+	case it.Status == jobs.StatusError && it.Error == errNoCopy.Error()+": invalid cross-device link":
+		// The exact pre-reason noCopyErr message for EXDEV. A substring
+		// match would also claim permission errors whose path happens to
+		// contain the phrase.
 		return jobs.ReasonCrossMount
 	}
 	return ""
