@@ -22,7 +22,7 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     volumes:
-      - /data:/data              # downloads + library (same filesystem)
+      - /data:/data              # downloads + library under one mount (hardlinks)
     environment:
       INTEGRATION_MODE: jellyfin
       MEDIA_SERVER_URL: http://jellyfin:8096

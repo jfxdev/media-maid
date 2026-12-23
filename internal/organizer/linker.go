@@ -86,9 +86,20 @@ var errNoCopy = errors.New("cannot hardlink and COPY_FALLBACK=false")
 var errHardlinkDenied = errors.New("hardlink not permitted (EPERM): the download belongs to another user and fs.protected_hardlinks is on; " +
 	"run Media Maid as the owner of the downloads (compose user:) or let it write to them, or set COPY_FALLBACK=true")
 
+// errCrossMount is errNoCopy for EXDEV: downloads and the library live on
+// different mount points — two separate volumes: entries, even on the same
+// host filesystem — so link(2) can never work between them. It gets its own
+// message and reason (jobs.ReasonCrossMount) so it is never mistaken for a
+// plain ownership "permission denied", which needs the opposite fix.
+var errCrossMount = errors.New("cross-mount: downloads and library are on different mounts (separate volumes: entries), " +
+	"so hardlinks are impossible; mount them through a single volumes: entry or set COPY_FALLBACK=true")
+
 // noCopyErr explains why link(2) failed with COPY_FALLBACK off.
 func noCopyErr(err error) error {
-	if errors.Is(err, unix.EPERM) {
+	switch {
+	case errors.Is(err, unix.EXDEV):
+		return fmt.Errorf("%w: %w (%w)", errCrossMount, errNoCopy, err)
+	case errors.Is(err, unix.EPERM):
 		return fmt.Errorf("%w (%w)", errHardlinkDenied, err)
 	}
 	return fmt.Errorf("%w: %w", errNoCopy, err)

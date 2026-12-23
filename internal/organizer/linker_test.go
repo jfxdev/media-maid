@@ -272,8 +272,8 @@ func TestPlaceNoCopy(t *testing.T) {
 	defer root.Close()
 
 	st, err := place(root, "New (2000)/New (2000).mkv", f, fi, false, true, nil)
-	if st != jobs.StatusError || !errors.Is(err, errNoCopy) {
-		t.Errorf("new destination = %s, %v; want error %v", st, err, errNoCopy)
+	if st != jobs.StatusError || !errors.Is(err, errNoCopy) || !errors.Is(err, errCrossMount) {
+		t.Errorf("new destination = %s, %v; want cross-mount error", st, err)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(dst, "New (2000)")); len(entries) != 0 {
 		t.Errorf("something was written: %v", entries)
@@ -385,5 +385,27 @@ func TestCopyWithoutDestInoIsNotPlaced(t *testing.T) {
 	e.org.ledger.Put(fi, LedgerEntry{Lib: "movies", Dest: "Ronin (1998)/Ronin (1998).mkv", Status: jobs.StatusCopied})
 	if res, _ := e.org.Organize(context.Background(), "Ronin.1998.1080p.mkv", OrganizeOptions{Explicit: true}); len(res) != 1 || res[0].Status != jobs.StatusConflict {
 		t.Fatalf("copy without DestIno = %+v", res)
+	}
+}
+
+// A cross-mount failure carries its own reason and message, so it is never
+// mistaken for an ownership "permission denied" (issue #14).
+func TestCrossMountReason(t *testing.T) {
+	linkat = func(int, string, int, string, int) error { return unix.EXDEV }
+	defer func() { linkat = unix.Linkat }()
+	e := newEnv(t, "jellyfin", func(o *Options) { o.NoCopy = true })
+	write(t, filepath.Join(e.downloads, "Inception.2010.1080p.BluRay.x264-GRP.mkv"))
+	res, err := e.org.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 || res[0].Status != jobs.StatusError || res[0].Reason != jobs.ReasonCrossMount {
+		t.Fatalf("cross-mount result = %+v", res)
+	}
+	if want := "cross-mount:"; len(res[0].Error) < len(want) || res[0].Error[:len(want)] != want {
+		t.Errorf("error = %q, want prefix %q", res[0].Error, want)
+	}
+	if items := e.org.Pending(); len(items) != 1 || items[0].Reason != jobs.ReasonCrossMount {
+		t.Errorf("pending = %+v, want one cross_mount item", items)
 	}
 }

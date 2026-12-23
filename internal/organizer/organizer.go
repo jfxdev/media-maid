@@ -1177,6 +1177,9 @@ func (o *Organizer) apply(src string, lib Library, dest string, dry, overwrite b
 	r.Status = status
 	if err != nil {
 		r.Error = describe(err)
+		if errors.Is(err, errCrossMount) {
+			r.Reason = jobs.ReasonCrossMount
+		}
 	}
 	return r
 }

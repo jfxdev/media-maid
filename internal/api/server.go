@@ -58,6 +58,12 @@ type Info struct {
 	TMDBEnabled     bool     `json:"tmdb_enabled"`
 	LLMEnabled      bool     `json:"llm_enabled"`
 	Roots           []string `json:"roots"`
+	// CrossMount names the libraries ("movies", "tv") on a different mount
+	// than the downloads, where hardlinks are impossible: organizing copies
+	// (CopyFallback) or fails with reason cross_mount. Empty when downloads
+	// and both libraries share one mount.
+	CrossMount   []string `json:"cross_mount"`
+	CopyFallback bool     `json:"copy_fallback"`
 }
 
 // Server wires handlers together.
@@ -438,6 +444,7 @@ func (s *Server) orphansRemove(w http.ResponseWriter, r *http.Request) {
 func (s *Server) infoHandler(w http.ResponseWriter, r *http.Request) {
 	info := s.info
 	info.Roots = nonNil(info.Roots)
+	info.CrossMount = nonNil(info.CrossMount)
 	writeJSON(w, http.StatusOK, info)
 }
 

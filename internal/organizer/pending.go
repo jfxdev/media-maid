@@ -198,6 +198,8 @@ func legacyReason(it PendingItem) string {
 		return jobs.ReasonAmbiguous
 	case it.Status == jobs.StatusError && it.Error == errArchiveMsg:
 		return jobs.ReasonArchive
+	case it.Status == jobs.StatusError && strings.Contains(it.Error, "invalid cross-device link"):
+		return jobs.ReasonCrossMount
 	}
 	return ""
 }
