@@ -105,7 +105,7 @@ func TestAPI(t *testing.T) {
 	files := &fakeFiles{}
 	srv := New(token, org, orph, disabledSyncer{}, jobs.NewHistory(10), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srv.SetFiles(files)
-	srv.SetInfo(Info{Version: "1.2.3", Mode: "jellyfin", OrganizeTrigger: "watch", Roots: []string{"downloads", "movies", "tv"}})
+	srv.SetInfo(Info{Version: "1.2.3", Mode: "jellyfin", OrganizeTrigger: "watch", Roots: []string{"downloads", "movies", "tv"}, CrossMount: []string{"tv"}})
 	h := srv.Handler()
 	bearer := "Bearer " + token
 
@@ -160,7 +160,7 @@ func TestAPI(t *testing.T) {
 		{"orphans remove empty", "POST", "/api/v1/orphans/remove", bearer, `{"ids":[]}`, 400, "invalid_request"},
 		{"orphans remove", "POST", "/api/v1/orphans/remove", bearer, `{"ids":["abc"]}`, 200, "removed"},
 		{"orphans remove no auth", "POST", "/api/v1/orphans/remove", "", `{"ids":["abc"]}`, 401, "unauthorized"},
-		{"info", "GET", "/api/v1/info", bearer, "", 200, `"roots":["downloads","movies","tv"]`},
+		{"info", "GET", "/api/v1/info", bearer, "", 200, `"cross_mount":["tv"],"copy_fallback":false`},
 		{"info no auth", "GET", "/api/v1/info", "", "", 401, "unauthorized"},
 		{"files", "GET", "/api/v1/files?root=downloads", bearer, "", 200, `"hidden":true`},
 		{"files no auth", "GET", "/api/v1/files?root=downloads", "", "", 401, "unauthorized"},

@@ -40,21 +40,42 @@ start yourself (a torrent client, by hand) rather than through indexers.
   as "watched 30 days ago". Media Maid's orphan report only lists broken
   entries (server items without files, folders with only metadata,
   downloads not in the library) and never removes anything by itself.
-- **Not for you** if the library is not on the same filesystem as the
-  downloads and disk space matters (hardlinks are the point), or if you need
-  quality profiles, indexers or release monitoring.
+- **Not for you** if the library cannot share one mount with the downloads
+  and disk space matters (hardlinks are the point), or if you need quality
+  profiles, indexers or release monitoring.
 
 ## Quick start
 
 Pick a ready-made compose file from [`examples/`](examples/) (one per server),
 set `MEDIA_SERVER_TOKEN` and `MEDIA_MAID_API_TOKEN`, and run
-`docker compose up -d`. Keep downloads and library on the **same filesystem**
-so hardlinks work: otherwise organizing fails with an error (a startup warning
-names the folders on different mounts), unless `COPY_FALLBACK=true` lets Media
-Maid copy the files, using as much disk space again. Run it as the user that
-owns the downloads (`user:` in compose): with `fs.protected_hardlinks`, the
-default on most distributions, a process may only hardlink files it owns or
-can write to, and the error says so (`hardlink not permitted (EPERM)`).
+`docker compose up -d`. Downloads and library must be reachable through a
+**single `volumes:` entry** (one mount point) so hardlinks work. This is about
+the container's mount table, not the physical storage: two `volumes:` lines
+pointing at two folders on the very same disk still count as different mounts,
+and `link(2)` never crosses mount points. So mount the shared parent once and
+point the folders inside it:
+
+```yaml
+volumes:
+  - /nas/media:/data        # one mount: downloads and library under it
+environment:
+  DOWNLOADS_DIR: /data/downloads
+  MOVIES_DIR: /data/movies
+  TV_DIR: /data/tv
+```
+
+Not two entries such as `/nas/media:/data` plus `/nas/media/downloads:/downloads`,
+even though both live on the same filesystem on the host. With separate mounts,
+organizing fails with reason `cross_mount` (a startup warning names the folders,
+and `GET /api/v1/info` lists them under `cross_mount`), unless
+`COPY_FALLBACK=true` lets Media Maid copy the files, using as much disk space
+again. Run it as the user that owns the downloads (`user:` in compose): with
+`fs.protected_hardlinks`, the default on most distributions, a process may only
+hardlink files it owns or can write to, and the error says so
+(`hardlink not permitted (EPERM)`). At startup Media Maid also probes that it
+can write to each configured folder and logs an ERROR naming the folder, path,
+uid and gid when it cannot — the usual cause is a bind-mount source folder
+Docker auto-created as root; `chown` it to the `user:` you run as.
 
 Images for `linux/amd64` and `linux/arm64` are published to
 `ghcr.io/jfxdev/media-maid` for every version tag (`1.2.3`, `1.2`, `1` and
@@ -140,7 +161,7 @@ anything.
 | `POST` | `/api/v1/orphans/scan` | build an orphan report |
 | `GET` | `/api/v1/orphans` | latest report |
 | `POST` | `/api/v1/orphans/remove` | `{"ids": [...]}` remove reported orphans |
-| `GET` | `/api/v1/info` | version, integration mode and enabled layers (no secrets, no paths) |
+| `GET` | `/api/v1/info` | version, integration mode, enabled layers and `cross_mount` libraries (no secrets, no paths) |
 | `GET` | `/api/v1/files` | `?root=downloads\|movies\|tv&path=...&offset=0&limit=200` list one folder: names and metadata only, never contents |
 
 By default the watcher picks up a download once its files stop changing for
@@ -167,10 +188,46 @@ incomplete torrents in*, also helps in `watch` mode.) For qBittorrent (*Run exte
 It passes the content path (`%F`, which works with categories and subfolders)
 JSON-encoded with `jq`, with `"automatic": true`: the request then behaves
 like the watcher, so a hook fired again for the same torrent (after a
-recheck) never links again a file you deleted from the library. Mount the downloads folder at the same path in both
-containers. Never paste the torrent name into a JSON template by hand: the API
-rejects duplicate keys and trailing data, so a crafted name cannot add fields
-such as `overwrite`, but it would still break the request.
+recheck) never links again a file you deleted from the library. Mount the
+downloads folder at the **same path in both containers**: the hook forwards
+the absolute path the torrent client reports, and Media Maid resolves that
+exact string against its own mount — there is no path translation for the
+hook's incoming path. Never paste the torrent name into a JSON template by
+hand: the API rejects duplicate keys and trailing data, so a crafted name
+cannot add fields such as `overwrite`, but it would still break the request.
+
+### Adding Media Maid to an existing torrent client
+
+The examples stand Media Maid and the media server up together; they do not
+include a torrent client, so they do not establish a shared downloads path
+with one. You configure the client's mount and its completion hook
+([`examples/qbittorrent-hook.sh`](examples/qbittorrent-hook.sh)) separately.
+Adding Media Maid as a sidecar to a client that is already running and
+seeding is the harder case, because the two requirements above interact:
+
+1. **One mount** for downloads + library inside Media Maid (see
+   [Quick start](#quick-start)): `DOWNLOADS_DIR` must be a subpath of the same
+   `volumes:` entry as `MOVIES_DIR`/`TV_DIR`, e.g. `/data/downloads` under a
+   single `/nas/media:/data` mount.
+2. **Byte-identical downloads path** in both containers, so the hook's `%F`
+   resolves in Media Maid.
+
+If your client currently downloads to its own path (say `/downloads`, from
+its own `volumes:` entry), requirement 1 can force `DOWNLOADS_DIR` to a
+different string (`/data/downloads`), and then requirement 2 can only be met
+by changing **the torrent client's** download path and mount to match — not
+the other way around. That is a real migration on a live client, not a
+compose tweak: the client's stored per-torrent save paths still point at the
+old location, so after remounting you must re-point every active torrent, or
+the client reports the files as missing even though nothing moved on disk.
+In qBittorrent, do not select all and *Set location* once: torrents saved
+under different subfolders (categories, per-tracker folders) would all land
+in the same new folder. Group the torrents by their old save path first,
+then for each group *Set location* to the new path plus that group's old
+subfolder, and force a recheck per group. Decide whether that is
+acceptable before starting; the alternatives are `COPY_FALLBACK=true` (keep separate mounts, pay the disk
+space) or `ORGANIZE_TRIGGER=watch` (no hook, so no identical-path
+requirement — but mind the libtorrent 2.x caveat above).
 
 ## Web UI
 

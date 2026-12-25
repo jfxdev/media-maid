@@ -567,6 +567,7 @@ components:
         - ambiguous_title
         - unidentified_title
         - archive
+        - cross_mount
       description: |
         Stable cause of some `skipped` and `error` results, for clients to act
         on (`error` is the message for people and may change):
@@ -576,7 +577,10 @@ components:
         (retried automatically); `ambiguous_title` TMDB's best candidate is
         weak or tied; `unidentified_title` the name could not be read, or the
         reading is unsure and TMDB has no match; `archive` a compressed
-        release to extract first. Absent when no stable cause applies.
+        release to extract first; `cross_mount` downloads and the library are
+        on different mounts (separate `volumes:` entries), so hardlinks are
+        impossible and `COPY_FALLBACK` is off. Absent when no stable cause
+        applies.
     PendingItem:
       type: object
       properties:
@@ -696,7 +700,21 @@ components:
           items:
             type: string
             enum: [downloads, movies, tv]
-      required: [version, mode, dry_run, organize_trigger, sync_enabled, tmdb_enabled, llm_enabled, roots]
+        cross_mount:
+          type: array
+          description: |
+            Libraries on a different mount than the downloads, where
+            hardlinks are impossible: organizing copies when
+            `copy_fallback` is true, and fails with reason `cross_mount`
+            when it is not. Empty when downloads and both libraries share
+            one mount (a single `volumes:` entry).
+          items:
+            type: string
+            enum: [movies, tv]
+        copy_fallback:
+          type: boolean
+          description: "`COPY_FALLBACK` is on, so a file that cannot be hardlinked is copied."
+      required: [version, mode, dry_run, organize_trigger, sync_enabled, tmdb_enabled, llm_enabled, roots, cross_mount, copy_fallback]
     Listing:
       type: object
       properties:

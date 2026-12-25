@@ -50,6 +50,9 @@ const (
 	ReasonUnidentified = "unidentified_title"
 	// ReasonArchive: a compressed release that must be extracted first.
 	ReasonArchive = "archive"
+	// ReasonCrossMount: downloads and the library are on different mounts,
+	// so hardlinks are impossible and COPY_FALLBACK is off.
+	ReasonCrossMount = "cross_mount"
 )
 
 // Entry is a single recorded action.

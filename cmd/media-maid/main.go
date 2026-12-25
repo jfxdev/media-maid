@@ -90,15 +90,24 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	// link(2) fails across mount points: say so now rather than on every file.
+	var crossMount []string
 	for _, lib := range []string{"MOVIES_DIR", "TV_DIR"} {
 		if guard.VolumeOf(roots[lib]) == guard.VolumeOf(downloads) {
 			continue
 		}
+		crossMount = append(crossMount, strings.ToLower(strings.TrimSuffix(lib, "_DIR")))
 		if cfg.CopyFallback {
 			log.Warn("hardlinks impossible: different mounts, files will be copied and use extra disk space", "from", "DOWNLOADS_DIR", "to", lib)
 		} else {
 			log.Warn("hardlinks impossible: different mounts, organizing will fail with COPY_FALLBACK=false", "from", "DOWNLOADS_DIR", "to", lib)
 		}
+	}
+	// A folder can exist, resolve and read fine yet refuse every write
+	// (a bind-mount source Docker created as root): probe now, loudly,
+	// instead of failing the first organize with "permission denied".
+	// DRY_RUN makes every mutating path a no-op, probes included.
+	if !cfg.DryRun {
+		logWriteProbes(log, roots)
 	}
 	store, err := state.Open(stateDir)
 	if err != nil {
@@ -308,6 +317,7 @@ func run(log *slog.Logger) error {
 	apiServer.SetInfo(api.Info{
 		Version: version, Mode: cfg.Mode, DryRun: cfg.DryRun, OrganizeTrigger: cfg.OrganizeTrigger,
 		SyncEnabled: client != nil, TMDBEnabled: meta != nil, LLMEnabled: resolver != nil, Roots: lister.Roots(),
+		CrossMount: crossMount, CopyFallback: cfg.CopyFallback,
 	})
 	if cfg.UIEnabled {
 		apiServer.SetUIToken(cfg.UIToken)

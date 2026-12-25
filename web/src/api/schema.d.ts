@@ -327,10 +327,13 @@ export interface components {
          *     (retried automatically); `ambiguous_title` TMDB's best candidate is
          *     weak or tied; `unidentified_title` the name could not be read, or the
          *     reading is unsure and TMDB has no match; `archive` a compressed
-         *     release to extract first. Absent when no stable cause applies.
+         *     release to extract first; `cross_mount` downloads and the library are
+         *     on different mounts (separate `volumes:` entries), so hardlinks are
+         *     impossible and `COPY_FALLBACK` is off. Absent when no stable cause
+         *     applies.
          * @enum {string}
          */
-        Reason: "removed_from_library" | "superseded_in_library" | "metadata_unavailable" | "ambiguous_title" | "unidentified_title" | "archive";
+        Reason: "removed_from_library" | "superseded_in_library" | "metadata_unavailable" | "ambiguous_title" | "unidentified_title" | "archive" | "cross_mount";
         PendingItem: {
             /** @description Path relative to `DOWNLOADS_DIR`. */
             source: string;
@@ -419,6 +422,16 @@ export interface components {
             llm_enabled: boolean;
             /** @description Folders `GET /api/v1/files` can list. */
             roots: ("downloads" | "movies" | "tv")[];
+            /**
+             * @description Libraries on a different mount than the downloads, where
+             *     hardlinks are impossible: organizing copies when
+             *     `copy_fallback` is true, and fails with reason `cross_mount`
+             *     when it is not. Empty when downloads and both libraries share
+             *     one mount (a single `volumes:` entry).
+             */
+            cross_mount: ("movies" | "tv")[];
+            /** @description `COPY_FALLBACK` is on, so a file that cannot be hardlinked is copied. */
+            copy_fallback: boolean;
         };
         Listing: {
             /** @enum {string} */
